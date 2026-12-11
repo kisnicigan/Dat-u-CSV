@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<title>DAT u CSV</title>
+<style>
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #f0f2f5;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+  }
+  .card {
+    background: #fff;
+    padding: 35px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    text-align: center;
+    width: 440px;
+  }
+  .btn-label {
+    display: block;
+    width: 100%;
+    padding: 18px 0;
+    background: #2563eb;
+    color: #fff;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    user-select: none;
+  }
+  .btn-label:hover {
+    background: #1d4ed8;
+  }
+  #files {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+  }
+  #msg {
+    margin-top: 15px;
+    font-size: 14px;
+    color: #16a34a;
+    white-space: pre-line;
+    text-align: left;
+  }
+  #preview {
+    margin-top: 12px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e0;
+    padding: 10px;
+    border-radius: 6px;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-all;
+    display: none;
+    color: #334155;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <label for="files" class="btn-label">IZABERI .DAT FAJLOVE</label>
+  <input type="file" id="files" multiple>
+  <div id="msg"></div>
+  <div id="preview"></div>
+</div>
+
+<script>
+document.getElementById('files').addEventListener('change', function(e) {
+  const files = Array.from(e.target.files);
+  const msgEl = document.getElementById('msg');
+  const prevEl = document.getElementById('preview');
+  if (!files.length) return;
+
+  msgEl.style.color = '#16a34a';
+  msgEl.textContent = 'Obrada u toku...';
+  prevEl.style.display = 'none';
+
+  let done = [];
+  let processed = 0;
+
+  files.forEach((file, i) => {
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      const text = evt.target.result;
+      const yProfile = i + 1;
+
+      // Provera da li je fajl binarni (sadrži NUL bajtove)
+      if (text.includes('\u0000')) {
+        msgEl.style.color = '#dc2626';
+        done.push(`❌ ${file.name} je BINARNI fajl (nije običan tekst). Mora se prvo izvesti kao ASCII/Text iz softvera uređaja.`);
+        processed++;
+        if (processed === files.length) msgEl.textContent = done.join("\n");
+        return;
+      }
+
+      const matrix = [];
+      const lines = text.split(/\r?\n/);
+
+      for (const line of lines) {
+        // Izvlači sve brojeve (uključujući negativne i decimale sa tačkom ili zarezom)
+        const matches = line.match(/-?\d+(?:[.,]\d+)?/g);
+        if (matches && matches.length > 0) {
+          const nums = matches.map(m => Number(m.replace(',', '.')));
+          matrix.push(nums);
+        }
+      }
+
+      if (matrix.length > 0) {
+        const csvRows = ["X,Y,Z,V"];
+        const already4Col = matrix.every(r => r.length === 4) && matrix.length > 4 && matrix[0][2] < 0;
+
+        if (already4Col) {
+          for (const r of matrix) {
+            csvRows.push(`${r[0]},${r[1]},${r[2]},${r[3]}`);
+          }
+        } else {
+          for (let r = 0; r < matrix.length; r++) {
+            const z = -(r + 1) * 2;
+            for (let c = 0; c < matrix[r].length; c++) {
+              const x = c + 1;
+              const v = matrix[r][c];
+              csvRows.push(`${x},${yProfile},${z},${v}`);
+            }
+          }
+        }
+
+        const csvName = file.name.replace(/\.[^/.]+$/, "") + ".csv";
+        const blob = new Blob([csvRows.join("\n")], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = csvName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        done.push(`✔ Sačuvano: ${csvName} (${csvRows.length - 1} tačaka)`);
+      } else {
+        msgEl.style.color = '#dc2626';
+        done.push(`⚠ Nema brojeva u: ${file.name}`);
+        prevEl.style.display = 'block';
+        prevEl.textContent = "Prvih 300 karaktera fajla:\n" + text.slice(0, 300);
+      }
+
+      processed++;
+      if (processed === files.length) {
+        msgEl.textContent = done.join("\n");
+        e.target.value = "";
+      }
+    };
+    reader.readAsText(file);
+  });
+});
+</script>
+
+</body>
+</html>
